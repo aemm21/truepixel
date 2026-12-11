@@ -57,6 +57,7 @@ The project maintains a clean, modular structure for easy extensibility:
 | `explain.py` | Explainability: Grad-CAM and colorized spectral map. |
 | `train.py` | CLI training with stratified Train/Val/Test split and AUC/F1 metrics. |
 | `evaluate.py` | Evaluation with AUC/F1/confusion matrix and threshold sweep on labeled folders. |
+| `evaluate_ood.py` | OOD evaluation per generator (`ai_*`) with CSV/JSON summary. |
 | `verify.py` | CLI tool to evaluate one image (human-readable report or `--json`). |
 | `api.py` | FastAPI server with `/health`, CORS, and interactive docs. |
 | `tests/` | `pytest` suite (Fourier, model, dataset, metrics, checkpoints, evaluation, and API). |
@@ -126,6 +127,33 @@ python evaluate.py --dir_reales C:\datasets\ai-real\test\real --dir_sinteticas C
 Parameters: `--umbral` (0.5 by default), `--json`, `--csv`, `--batch_size`, `--num_workers`, and `--recursivo`.
 
 The threshold sweep is computed on the evaluated set itself; for production, tune the threshold on validation and confirm it on an independent test set.
+
+🧪 OOD Evaluation per Generator
+
+To measure generalization, organize real images and one `ai_*` folder per generator:
+
+```text
+datasets/ood/
+├── real/
+├── ai_sd15/
+├── ai_sdxl/
+├── ai_flux/
+└── ai_midjourney/
+```
+
+Then run:
+
+```bash
+python evaluate_ood.py \
+  --dir_reales ./datasets/ood/real \
+  --dir_ood ./datasets/ood \
+  --modelo truepixel_v2.pth \
+  --salida resultados_ood
+```
+
+The script evaluates each `ai_*` folder against the same real set and writes `<generator>.json`, `<generator>.csv`, plus a `resumen_ood.csv`/`resumen_ood.json` summary with Accuracy, AUC, F1, Precision, Recall, and specificity. Use `--sin_recursivo`, `--umbral`, `--batch_size`, and `--num_workers` as needed.
+
+Recommended OOD datasets: [GenImage](https://github.com/GenImage-Dataset/GenImage), [ArtiFact](https://github.com/awsaf49/artifact), and [DRCT-2M](https://github.com/beibuwandeluori/DRCT). Also add real phone/social-media photos: the goal is to measure performance outside the training test set, not to reuse it.
 
 📈 Reference Results
 
@@ -204,6 +232,10 @@ Environment variables:
 | `TRUEPIXEL_UMBRAL_IA` | `0.70` | "High AI probability" threshold. |
 | `TRUEPIXEL_UMBRAL_SOSPECHOSO` | `0.45` | "Suspicious" threshold. |
 | `TRUEPIXEL_CORS_ORIGINS` | `*` | Allowed origins, comma-separated. |
+| `TRUEPIXEL_API_KEY` | empty | If set, requires the `X-API-Key` header on `/verificar/` and `/explicar/`. |
+| `TRUEPIXEL_RATE_LIMIT_PER_MINUTE` | `60` | Per-IP requests per minute; `0` disables it. |
+
+For a public deployment, set a `TRUEPIXEL_API_KEY`, restrict `TRUEPIXEL_CORS_ORIGINS` to your domains, and put the API behind a TLS reverse proxy with request-size limits. The in-memory rate limit is per process; add proxy-level limits if you run multiple workers.
 
 Docker deployment:
 
@@ -214,7 +246,7 @@ docker run -p 8000:8000 -v "$PWD/truepixel_v1.pth:/app/truepixel_v1.pth" truepix
 
 🧪 Testing
 
-The project includes a `pytest` suite for `fourier.py`, `model.py`, `dataset.py`, `config.py`, `checkpoint.py`, `explain.py`, `train.py` (metrics), `evaluate.py`, batch analysis, and the API (including an end-to-end inference test):
+The project includes a `pytest` suite for `fourier.py`, `model.py`, `dataset.py`, `config.py`, `checkpoint.py`, `explain.py`, `train.py` (metrics), `evaluate.py`, `evaluate_ood.py`, batch analysis, and the API (including an end-to-end inference test):
 
 # Install development dependencies and run the tests
 pip install -r requirements-dev.txt

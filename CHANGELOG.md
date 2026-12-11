@@ -4,6 +4,18 @@ Todas las modificaciones relevantes de este proyecto se documentan aquí.
 El formato sigue una adaptación de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
+## [Unreleased]
+
+### Añadido
+- `evaluate_ood.py` y script `truepixel-evaluate-ood`: evalúa cada carpeta `ai_*` contra el mismo conjunto de reales y genera CSV/JSON por generador y un resumen agregado.
+- API: API key opcional (`TRUEPIXEL_API_KEY`, cabecera `X-API-Key`), rate limit por IP (`TRUEPIXEL_RATE_LIMIT_PER_MINUTE`, 60/min por defecto) y cabeceras defensivas (`nosniff`, `DENY`, `no-referrer`).
+- Tests de evaluación OOD, autenticación opcional, rate limit y cabeceras de seguridad.
+
+### Corregido
+- `verify.py`: los errores fatales de CLI ahora devuelven código de salida 1.
+- `evaluate.py`: el JSON convierte `NaN`/`Infinity` a `null` y evita un JSON no válido.
+- `dataset.py`: las imágenes corruptas o demasiado grandes se descartan al iniciar y `__getitem__` falla explícitamente en lugar de sustituir otra imagen.
+
 ## [3.3.0] - 2026-11-12
 
 ### Cambiado
