@@ -1,10 +1,13 @@
 import io
 import os
+import secrets
 import threading
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
 import torch
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -12,8 +15,10 @@ from PIL import Image, UnidentifiedImageError
 
 from checkpoint import cargar_checkpoint
 from config import (
+    API_KEY,
     CORS_ORIGINS,
     MAX_UPLOAD_BYTES,
+    RATE_LIMIT_PER_MINUTE,
     RUTA_MODELO_POR_DEFECTO,
     __version__,
     obtener_veredicto,
@@ -25,6 +30,10 @@ from explain import generar_explicaciones
 from model import TruePixelNet
 
 _EXPLAIN_LOCK = threading.Lock()
+_RATE_LIMIT_LOCK = threading.Lock()
+_RATE_LIMIT_EVENTS = defaultdict(deque)
+_API_KEY_HEADER = "X-API-Key"
+_RATE_LIMIT_WINDOW_SECONDS = 60.0
 
 
 @asynccontextmanager
@@ -67,6 +76,57 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def _cabeceras_seguridad(request, call_next):
+    """Cabeceras defensivas básicas para respuestas de la API."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
+
+
+def _ip_cliente(request):
+    return request.client.host if request.client else "desconocido"
+
+
+def _aplicar_rate_limit(request):
+    """Límite simple en memoria por IP; 0 desactiva el límite."""
+    if RATE_LIMIT_PER_MINUTE <= 0:
+        return
+
+    ahora = time.monotonic()
+    clave = _ip_cliente(request)
+    with _RATE_LIMIT_LOCK:
+        eventos = _RATE_LIMIT_EVENTS[clave]
+        while eventos and ahora - eventos[0] >= _RATE_LIMIT_WINDOW_SECONDS:
+            eventos.popleft()
+        if len(eventos) >= RATE_LIMIT_PER_MINUTE:
+            espera = max(1, int(_RATE_LIMIT_WINDOW_SECONDS - (ahora - eventos[0])))
+            raise HTTPException(
+                status_code=429,
+                detail="Demasiadas solicitudes. Inténtalo de nuevo más tarde.",
+                headers={"Retry-After": str(espera)},
+            )
+        eventos.append(ahora)
+
+
+def _autorizar(request: Request):
+    """Rate limit global y API key opcional para endpoints de inferencia."""
+    _aplicar_rate_limit(request)
+    if not API_KEY:
+        return
+
+    recibida = request.headers.get(_API_KEY_HEADER, "")
+    if not secrets.compare_digest(recibida.encode("utf-8"), API_KEY.encode("utf-8")):
+        raise HTTPException(
+            status_code=401,
+            detail="API key ausente o inválida.",
+            headers={"WWW-Authenticate": "ApiKey"},
+        )
+
 
 TIPOS_IMAGEN_PERMITIDOS = {
     "image/jpeg", "image/jpg", "image/png", "image/webp",
@@ -158,7 +218,7 @@ def _asegurar_modelo():
         )
 
 
-@app.post("/verificar/")
+@app.post("/verificar/", dependencies=[Depends(_autorizar)])
 async def verificar_imagen(file: UploadFile = File(...)):
     """
     Recibe una imagen y devuelve el porcentaje de probabilidad de que sea generada por IA.
@@ -178,7 +238,7 @@ async def verificar_imagen(file: UploadFile = File(...)):
     }
 
 
-@app.post("/explicar/")
+@app.post("/explicar/", dependencies=[Depends(_autorizar)])
 async def explicar_imagen(file: UploadFile = File(...), tipo: str = "overlay"):
     """
     Devuelve una imagen PNG con la explicación del veredicto.

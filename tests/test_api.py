@@ -10,6 +10,15 @@ from config import __version__
 from model import TruePixelNet
 
 
+@pytest.fixture(autouse=True)
+def _config_api_tests(monkeypatch):
+    monkeypatch.setattr(api, "API_KEY", "")
+    monkeypatch.setattr(api, "RATE_LIMIT_PER_MINUTE", 0)
+    api._RATE_LIMIT_EVENTS.clear()
+    yield
+    api._RATE_LIMIT_EVENTS.clear()
+
+
 def _png_bytes():
     buffer = io.BytesIO()
     Image.new("RGB", (32, 32), (10, 20, 30)).save(buffer, format="PNG")
@@ -128,3 +137,60 @@ def test_rechaza_imagen_con_demasiados_pixeles(monkeypatch, ruta_modelo_valido):
         )
 
     assert respuesta.status_code == 413
+
+
+def test_api_key_opcional(monkeypatch, ruta_modelo_valido):
+    monkeypatch.setenv("TRUEPIXEL_MODEL_PATH", str(ruta_modelo_valido))
+    monkeypatch.setattr(api, "API_KEY", "secreto")
+    monkeypatch.setattr(api, "RATE_LIMIT_PER_MINUTE", 0)
+
+    with TestClient(api.app) as client:
+        sin_clave = client.post(
+            "/verificar/",
+            files={"file": ("muestra.png", _png_bytes(), "image/png")},
+        )
+        clave_incorrecta = client.post(
+            "/verificar/",
+            headers={"X-API-Key": "otra"},
+            files={"file": ("muestra.png", _png_bytes(), "image/png")},
+        )
+        con_clave = client.post(
+            "/verificar/",
+            headers={"X-API-Key": "secreto"},
+            files={"file": ("muestra.png", _png_bytes(), "image/png")},
+        )
+
+    assert sin_clave.status_code == 401
+    assert sin_clave.headers["www-authenticate"] == "ApiKey"
+    assert clave_incorrecta.status_code == 401
+    assert con_clave.status_code == 200
+
+
+def test_rate_limit_por_ip(monkeypatch, ruta_modelo_valido):
+    monkeypatch.setenv("TRUEPIXEL_MODEL_PATH", str(ruta_modelo_valido))
+    monkeypatch.setattr(api, "API_KEY", "")
+    monkeypatch.setattr(api, "RATE_LIMIT_PER_MINUTE", 1)
+
+    with TestClient(api.app) as client:
+        primera = client.post(
+            "/verificar/",
+            files={"file": ("muestra.png", _png_bytes(), "image/png")},
+        )
+        segunda = client.post(
+            "/verificar/",
+            files={"file": ("muestra.png", _png_bytes(), "image/png")},
+        )
+
+    assert primera.status_code == 200
+    assert segunda.status_code == 429
+    assert int(segunda.headers["retry-after"]) >= 1
+
+
+def test_cabeceras_de_seguridad(monkeypatch, tmp_path):
+    monkeypatch.setenv("TRUEPIXEL_MODEL_PATH", str(tmp_path / "no_existe.pth"))
+    with TestClient(api.app) as client:
+        respuesta = client.get("/health")
+
+    assert respuesta.headers["x-content-type-options"] == "nosniff"
+    assert respuesta.headers["x-frame-options"] == "DENY"
+    assert respuesta.headers["referrer-policy"] == "no-referrer"

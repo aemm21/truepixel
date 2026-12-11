@@ -25,6 +25,10 @@ MAX_IMAGE_PIXELS = int(os.getenv("TRUEPIXEL_MAX_IMAGE_PIXELS", str(40_000_000)))
 MAX_ZIP_FILES = int(os.getenv("TRUEPIXEL_MAX_ZIP_FILES", "5000"))
 MAX_ZIP_UNCOMPRESSED_BYTES = int(os.getenv("TRUEPIXEL_MAX_ZIP_BYTES", str(512 * 1024 * 1024)))
 CORS_ORIGINS = [origen.strip() for origen in os.getenv("TRUEPIXEL_CORS_ORIGINS", "*").split(",") if origen.strip()]
+# Seguridad opcional para despliegues públicos. Si API_KEY está vacía, la API
+# queda abierta (útil en local). El límite de peticiones se aplica por IP.
+API_KEY = os.getenv("TRUEPIXEL_API_KEY", "").strip()
+RATE_LIMIT_PER_MINUTE = int(os.getenv("TRUEPIXEL_RATE_LIMIT_PER_MINUTE", "60"))
 
 # Límite global de Pillow (lanza DecompressionBombError al superarlo).
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
