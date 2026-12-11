@@ -1,8 +1,8 @@
 import os
 import warnings
 
-from PIL import Image
 import torch
+from PIL import Image
 from torch.utils.data import Dataset
 
 from config import EXTENSIONES_VALIDAS, transform_inferencia, validar_tamano_imagen

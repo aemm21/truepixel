@@ -1,6 +1,7 @@
-import random
 import argparse
+import random
 import sys
+
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -9,8 +10,8 @@ from torch.utils.data import DataLoader, Subset
 # Importamos los componentes modulares de nuestro proyecto
 from checkpoint import cargar_checkpoint, guardar_checkpoint
 from config import transform_entrenamiento
-from model import TruePixelNet
 from dataset import TruePixelDataset
+from model import TruePixelNet
 
 
 def dividir_estratificado(etiquetas, val_split, test_split, seed=42):
