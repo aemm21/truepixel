@@ -26,6 +26,7 @@ dev = ["pytest>=8.0.0", "httpx>=0.27.0"]
 truepixel-verify = "verify:main"
 truepixel-train = "train:main"
 truepixel-evaluate = "evaluate:main"
+truepixel-evaluate-ood = "evaluate_ood:main"
 
 [tool.setuptools]
-py-modules = ["api", "checkpoint", "config", "dataset", "evaluate", "explain", "fourier", "model", "train", "verify"]
+py-modules = ["api", "checkpoint", "config", "dataset", "evaluate", "evaluate_ood", "explain", "fourier", "model", "train", "verify"]
