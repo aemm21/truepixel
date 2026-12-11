@@ -77,6 +77,8 @@ cd truepixel
 # Install required dependencies
 pip install -r requirements.txt
 
+> **Security:** `torch>=2.13.0` and `torchvision>=0.28.0` are required to avoid known remote-code-execution issues when loading checkpoints and denial-of-service issues in PyTorch.
+
 
 2. Parametric Training (CLI)
 

@@ -60,7 +60,9 @@ Si publicas una instancia de la API:
    Docker.
 6. Verifica la integridad de los checkpoints antes de cargarlos y no aceptes
    pesos de fuentes no confiables.
-7. Mantén las dependencias actualizadas y revisa avisos de seguridad.
+7. Mantén las dependencias actualizadas y revisa avisos de seguridad. Se exige
+   `torch>=2.13.0` y `torchvision>=0.28.0` por vulnerabilidades conocidas de
+   ejecución remota de código al cargar checkpoints.
 
 ## Buenas prácticas para contribuciones
 

@@ -16,6 +16,10 @@ y el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 - `evaluate.py`: el JSON convierte `NaN`/`Infinity` a `null` y evita un JSON no válido.
 - `dataset.py`: las imágenes corruptas o demasiado grandes se descartan al iniciar y `__getitem__` falla explícitamente en lugar de sustituir otra imagen.
 
+### Seguridad
+- Requiere `torch>=2.13.0` y `torchvision>=0.28.0` para evitar vulnerabilidades conocidas de RCE/DoS al cargar checkpoints y procesar tensores.
+- CI ejecuta `ruff`, cobertura mínima del 70% y pruebas en Python 3.10, 3.11 y 3.12.
+
 ## [3.3.0] - 2026-11-12
 
 ### Cambiado
