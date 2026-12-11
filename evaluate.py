@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import math
 import os
 import sys
 
@@ -19,6 +20,17 @@ from config import (
 from dataset import TruePixelDataset
 from model import TruePixelNet
 from train import calcular_metricas
+
+
+def _sanitizar_json(valor):
+    """Convierte NaN/Infinity en null para producir JSON estricto y válido."""
+    if isinstance(valor, dict):
+        return {clave: _sanitizar_json(item) for clave, item in valor.items()}
+    if isinstance(valor, list):
+        return [_sanitizar_json(item) for item in valor]
+    if isinstance(valor, float) and not math.isfinite(valor):
+        return None
+    return valor
 
 
 def _celda_csv(valor):
@@ -132,8 +144,8 @@ def evaluar_modelo(
     if progreso:
         print(file=sys.stderr)
 
-    # El dataset sustituye imágenes corruptas/enormes por la siguiente; al
-    # deduplicar por ruta evitamos contar dos veces esa imagen de reemplazo.
+    # El dataset descarta imágenes corruptas/enormes al iniciar. Deduplicamos
+    # por ruta para no contar dos veces posibles enlaces o rutas repetidas.
     vistos = set()
     predicciones = []
     y_true_limpio, y_prob_limpio = [], []
@@ -263,7 +275,14 @@ def main():
             print(f"💾 Predicciones guardadas en '{args.ruta_csv}'")
 
     if args.json:
-        print(json.dumps(resultado["resumen"], ensure_ascii=False, indent=2))
+        print(
+            json.dumps(
+                _sanitizar_json(resultado["resumen"]),
+                ensure_ascii=False,
+                indent=2,
+                allow_nan=False,
+            )
+        )
     else:
         _imprimir_reporte(resultado["resumen"])
 

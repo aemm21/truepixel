@@ -156,11 +156,13 @@ def entrenar_modelo(args):
     print(f"📊 Distribución de datos -> Entrenamiento: {len(train_idx)} | "
           f"Validación: {len(val_idx)} | Test: {len(test_idx)}")
 
-    # Dataset de entrenamiento con aumentos (mismo orden de archivos gracias al sorted del dataset)
+    # Dataset de entrenamiento con aumentos (mismo orden de archivos gracias al sorted del dataset).
+    # Ya validamos las imágenes en dataset_completo; evitamos repetir el coste de E/S.
     dataset_train = TruePixelDataset(
         directorio_real=args.dir_reales,
         directorio_ia=args.dir_sinteticas,
-        transform=transform_entrenamiento()
+        transform=transform_entrenamiento(),
+        validar=False,
     )
     if dataset_train.etiquetas != etiquetas:
         raise RuntimeError("Las etiquetas cambiaron entre cargas del dataset. Revisa los directorios de datos.")

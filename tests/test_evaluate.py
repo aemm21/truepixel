@@ -1,10 +1,11 @@
 import csv
+import json
 
 import torch
 from PIL import Image
 
 from checkpoint import guardar_checkpoint
-from evaluate import _escribir_csv, barrido_umbrales, evaluar_modelo
+from evaluate import _escribir_csv, _sanitizar_json, barrido_umbrales, evaluar_modelo
 from model import TruePixelNet
 
 
@@ -68,3 +69,18 @@ def test_evaluar_modelo_end_to_end(tmp_path):
     assert len(resumen["barrido"]) == 99
     assert "auc" in resumen["metricas"]
     assert len(resultado["predicciones"]) == 2
+
+
+def test_sanitizar_json_convierte_nan_e_infinito_en_null():
+    datos = {
+        "auc": float("nan"),
+        "barrido": [{"f1": float("inf")}, {"f1": 0.5}],
+    }
+
+    texto = json.dumps(_sanitizar_json(datos), allow_nan=False)
+
+    assert "NaN" not in texto
+    assert "Infinity" not in texto
+    assert json.loads(texto)["auc"] is None
+    assert json.loads(texto)["barrido"][0]["f1"] is None
+    assert json.loads(texto)["barrido"][1]["f1"] == 0.5

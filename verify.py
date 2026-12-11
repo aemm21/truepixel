@@ -293,7 +293,7 @@ def main():
         )
     except Exception as e:
         print(f"❌ Error al procesar la ruta: {e}")
-        return
+        return 1
 
     resumen = _resumen(resultados)
 
@@ -314,6 +314,8 @@ def main():
               f"Reales: {resumen[VEREDICTO_REAL]}")
         print("=" * 50 + "\n")
 
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

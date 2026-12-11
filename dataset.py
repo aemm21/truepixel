@@ -1,4 +1,6 @@
 import os
+import warnings
+
 from PIL import Image
 import torch
 from torch.utils.data import Dataset
@@ -7,7 +9,15 @@ from config import EXTENSIONES_VALIDAS, transform_inferencia, validar_tamano_ima
 
 
 class TruePixelDataset(Dataset):
-    def __init__(self, directorio_real, directorio_ia, transform=None, recursivo=False, devolver_ruta=False):
+    def __init__(
+        self,
+        directorio_real,
+        directorio_ia,
+        transform=None,
+        recursivo=False,
+        devolver_ruta=False,
+        validar=True,
+    ):
         """
         Inicializa el dataset leyendo las rutas de las imágenes.
 
@@ -17,6 +27,7 @@ class TruePixelDataset(Dataset):
             transform: transformación opcional de torchvision.
             recursivo: si True, busca imágenes en subcarpetas.
             devolver_ruta: si True, __getitem__ también devuelve la ruta de la imagen.
+            validar: si True, descarta al iniciar imágenes corruptas o demasiado grandes.
         """
         self.rutas_imagenes = []
         self.etiquetas = []
@@ -37,6 +48,9 @@ class TruePixelDataset(Dataset):
         for ruta in self._listar_imagenes(directorio_ia, recursivo):
             self.rutas_imagenes.append(ruta)
             self.etiquetas.append(1.0)  # 1.0 significa "Sintética/IA"
+
+        if validar:
+            self._descartar_invalidas()
 
         # --- VALIDACIÓN ---
         if len(self.rutas_imagenes) == 0:
@@ -65,27 +79,56 @@ class TruePixelDataset(Dataset):
 
         return [ruta for ruta in rutas if ruta.lower().endswith(EXTENSIONES_VALIDAS)]
 
+    @staticmethod
+    def _imagen_valida(ruta):
+        """Comprueba que la imagen se pueda abrir, no exceda el límite y no esté truncada."""
+        try:
+            with Image.open(ruta) as imagen:
+                validar_tamano_imagen(imagen)
+                imagen.verify()
+            return True
+        except Exception:
+            return False
+
+    def _descartar_invalidas(self):
+        """Elimina imágenes corruptas o enormes antes de crear el DataLoader.
+
+        Así evitamos sustituir una imagen por otra del dataset, lo que duplicaría
+        muestras y alteraría el balance de clases durante el entrenamiento.
+        """
+        rutas_validas, etiquetas_validas = [], []
+        omitidas = 0
+        for ruta, etiqueta in zip(self.rutas_imagenes, self.etiquetas):
+            if self._imagen_valida(ruta):
+                rutas_validas.append(ruta)
+                etiquetas_validas.append(etiqueta)
+            else:
+                omitidas += 1
+
+        self.rutas_imagenes = rutas_validas
+        self.etiquetas = etiquetas_validas
+        if omitidas:
+            warnings.warn(
+                f"Se omitieron {omitidas} imágenes corruptas o demasiado grandes.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+
     def __len__(self):
         return len(self.rutas_imagenes)
 
     def __getitem__(self, idx):
-        # Si una imagen está corrupta, probamos con la siguiente (máx. 3 intentos)
-        # en lugar de abortar todo el entrenamiento.
-        intentos = 0
-        while True:
-            ruta_img = self.rutas_imagenes[idx]
-            etiqueta = self.etiquetas[idx]
-            try:
-                with Image.open(ruta_img) as imagen:
-                    validar_tamano_imagen(imagen)
-                    imagen = imagen.convert('RGB')
-                imagen_tensor = self.transform(imagen)
-                etiqueta_tensor = torch.tensor([etiqueta], dtype=torch.float32)
-                if self.devolver_ruta:
-                    return imagen_tensor, etiqueta_tensor, ruta_img
-                return imagen_tensor, etiqueta_tensor
-            except Exception as exc:
-                intentos += 1
-                if intentos >= 3:
-                    raise RuntimeError(f"No se pudo cargar la imagen '{ruta_img}': {exc}") from exc
-                idx = (idx + 1) % len(self.rutas_imagenes)
+        ruta_img = self.rutas_imagenes[idx]
+        etiqueta = self.etiquetas[idx]
+        try:
+            with Image.open(ruta_img) as imagen:
+                validar_tamano_imagen(imagen)
+                imagen = imagen.convert('RGB')
+            imagen_tensor = self.transform(imagen)
+        except Exception as exc:
+            raise RuntimeError(f"No se pudo cargar la imagen '{ruta_img}': {exc}") from exc
+
+        etiqueta_tensor = torch.tensor([etiqueta], dtype=torch.float32)
+        if self.devolver_ruta:
+            return imagen_tensor, etiqueta_tensor, ruta_img
+        return imagen_tensor, etiqueta_tensor

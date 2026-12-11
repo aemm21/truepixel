@@ -73,3 +73,30 @@ def test_carpetas_vacias(tmp_path):
     reales, sinteticas = _carpetas(tmp_path)
     with pytest.raises(ValueError):
         TruePixelDataset(str(reales), str(sinteticas))
+
+
+def test_descarta_imagen_corrupta_sin_duplicar(tmp_path):
+    reales, sinteticas = _carpetas(tmp_path)
+    _crear_imagen(reales / "ok.jpg")
+    _crear_imagen(sinteticas / "ok.jpg")
+    (reales / "corrupta.jpg").write_bytes(b"esto no es una imagen")
+
+    with pytest.warns(RuntimeWarning, match="omitieron 1"):
+        ds = TruePixelDataset(str(reales), str(sinteticas))
+
+    assert len(ds) == 2
+    assert all("corrupta.jpg" not in ruta for ruta in ds.rutas_imagenes)
+    assert sorted(ds.etiquetas) == [0.0, 1.0]
+
+
+def test_sin_validar_falla_al_cargar_corrupta(tmp_path):
+    reales, sinteticas = _carpetas(tmp_path)
+    _crear_imagen(reales / "ok.jpg")
+    _crear_imagen(sinteticas / "ok.jpg")
+    (reales / "corrupta.jpg").write_bytes(b"esto no es una imagen")
+
+    ds = TruePixelDataset(str(reales), str(sinteticas), validar=False)
+    indice_corrupto = next(i for i, ruta in enumerate(ds.rutas_imagenes) if "corrupta" in ruta)
+
+    with pytest.raises(RuntimeError, match="No se pudo cargar la imagen"):
+        ds[indice_corrupto]
